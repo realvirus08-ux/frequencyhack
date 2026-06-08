@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Frequency Hack</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: #060c14;
+  color: #fff;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.target-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: -18px;
+  z-index: 2;
+  position: relative;
+  align-self: center;
+  padding-right: 20px;
+}
+.target-label { font-size: 17px; font-weight: 300; color: rgba(255,255,255,0.75); }
+.target-val   { font-size: 60px; font-weight: 200; color: #00e5ff; text-shadow: 0 0 24px rgba(0,229,255,0.55); letter-spacing: -1px; }
+
+.wave-wrap {
+  position: relative;
+  width: 820px;
+  height: 250px;
+}
+.oval-border {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgba(0, 210, 240, 0.38);
+  border-radius: 50%;
+  box-shadow: 0 0 40px rgba(0,180,220,0.06) inset;
+  pointer-events: none;
+  z-index: 2;
+}
+#mainCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.oval-top-bar {
+  position: absolute;
+  top: 34px;
+  left: 18%; right: 18%;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(0,229,255,0.25) 30%, rgba(0,229,255,0.25) 70%, transparent);
+  z-index: 3;
+}
+
+.current-num {
+  font-size: 88px;
+  font-weight: 200;
+  color: #fff;
+  letter-spacing: -3px;
+  text-shadow: 0 0 40px rgba(255,255,255,0.15);
+  margin-top: 6px;
+}
+
+.connectors {
+  width: 820px;
+  height: 70px;
+  position: relative;
+  flex-shrink: 0;
+}
+#connSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+.selectors {
+  display: flex;
+  gap: 0;
+  width: 820px;
+}
+
+.sel-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  cursor: default;
+}
+
+.mini-wrap { width: 100%; height: 68px; position: relative; }
+#mc0, #mc1, #mc2, #mc3 { display:block; width:100%; height:100%; }
+
+.freq-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 17px;
+  font-weight: 300;
+  height: 36px;
+  letter-spacing: 0;
+}
+
+.freq-btn {
+  position: relative;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(255,255,255,0.28);
+  cursor: pointer;
+  font-size: 16px;
+  transition: color 0.12s;
+  flex-shrink: 0;
+}
+.freq-btn:hover { color: rgba(255,255,255,0.65); }
+
+.freq-btn.sel {
+  color: rgba(255,255,255,0.85);
+}
+.freq-btn.sel::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1.5px solid rgba(255,255,255,0.55);
+  border-radius: 50%;
+}
+
+.sel-col.active .freq-btn.sel {
+  color: #00e5ff;
+}
+.sel-col.active .freq-btn.sel::after {
+  border-color: #00e5ff;
+  box-shadow: 0 0 8px rgba(0,229,255,0.55);
+}
+
+.freq-dash {
+  color: rgba(255,255,255,0.18);
+  font-size: 14px;
+  width: 12px;
+  text-align: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.timer-bar {
+  position: fixed;
+  top: 22px; right: 30px;
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: rgba(255,255,255,0.35);
+  display: flex; gap: 8px; align-items: center;
+}
+#timerVal { color: #00e5ff; font-size: 16px; }
+#timerVal.warn { color: #ff5252; animation: warnBlink 0.5s infinite; }
+@keyframes warnBlink { 50%{opacity:0.2;} }
+
+.overlay {
+  position: fixed; inset:0;
+  background: rgba(0,0,0,0.87);
+  display: none; justify-content: center; align-items: center;
+  z-index: 200;
+}
+.overlay.show { display:flex; }
+.ol-box {
+  text-align:center; padding: 52px 80px;
+  border:2px solid;
+  animation: popIn 0.28s ease;
+}
+@keyframes popIn { from{transform:scale(.88);opacity:0} to{transform:scale(1);opacity:1} }
+.ol-box.win  { border-color:#00e5ff; color:#00e5ff; text-shadow:0 0 20px #00e5ff; }
+.ol-box.lose { border-color:#ff5252; color:#ff5252; text-shadow:0 0 20px #ff5252; }
+.ol-title { font-size:38px; letter-spacing:10px; font-weight:200; margin-bottom:10px; }
+.ol-sub   { font-size:11px; letter-spacing:3px; opacity:.6; margin-bottom:28px; }
+.ol-btn   {
+  padding:11px 34px; background:transparent; border:1px solid;
+  color:inherit; font-family:inherit; font-size:12px; letter-spacing:4px; cursor:pointer;
+}
+.ol-btn:hover { background:rgba(255,255,255,0.07); }
+</style>
+</head>
+<body>
+
+<div class="timer-bar">TIME &nbsp;<span id="timerVal">30</span></div>
+
+<div class="target-row">
+  <span class="target-label">target number</span>
+  <span class="target-val" id="targetEl">—</span>
+</div>
+
+<div class="wave-wrap">
+  <div class="oval-border"></div>
+  <div class="oval-top-bar"></div>
+  <canvas id="mainCanvas"></canvas>
+</div>
+
+<div class="current-num" id="currentEl">1</div>
+
+<div class="connectors"><svg id="connSvg"></svg></div>
+
+<div class="selectors" id="selectors">
+  <div class="sel-col active" id="col0">
+    <div class="mini-wrap"><canvas id="mc0"></canvas></div>
+    <div class="freq-row" id="fr0"></div>
+  </div>
+  <div class="sel-col" id="col1">
+    <div class="mini-wrap"><canvas id="mc1"></canvas></div>
+    <div class="freq-row" id="fr1"></div>
+  </div>
+  <div class="sel-col" id="col2">
+    <div class="mini-wrap"><canvas id="mc2"></canvas></div>
+    <div class="freq-row" id="fr2"></div>
+  </div>
+  <div class="sel-col" id="col3">
+    <div class="mini-wrap"><canvas id="mc3"></canvas></div>
+    <div class="freq-row" id="fr3"></div>
+  </div>
+</div>
+
+<div class="overlay" id="olWin">
+  <div class="ol-box win">
+    <div class="ol-title">DECRYPTED</div>
+    <div class="ol-sub">FREQUENCY MATCHED · ACCESS GRANTED</div>
+    <button class="ol-btn" id="btnNext">[ NEXT ]</button>
+  </div>
+</div>
+<div class="overlay" id="olLose">
+  <div class="ol-box lose">
+    <div class="ol-title">SIGNAL LOST</div>
+    <div class="ol-sub">TIME EXPIRED · ENCRYPTION RESTORED</div>
+    <button class="ol-btn" id="btnRetry">[ RETRY ]</button>
+  </div>
+</div>
+
+<script>
+const PRIMES = [2, 3, 5, 7];
+const OPTS   = ['−', '2', '3', '5', '7'];
+const N = 4;
+
+function optVal(i) { return i === 0 ? 1 : PRIMES[i-1]; }
+
+let selected = [0,0,0,0];
+let activeCol = 0;
+let target = 1;
+let timeLeft = 30;
+let timerInt = null;
+let over = false;
+let level = 1;
+let tick = 0;
+
+let ac;
+function getAC() { if(!ac) ac = new (window.AudioContext||window.webkitAudioContext)(); return ac; }
+function beep(f,t='sine',d=0.08,v=0.1){
+  try{
+    const c=getAC(), o=c.createOscillator(), g=c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type=t; o.frequency.value=f;
+    g.gain.setValueAtTime(v,c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+d);
+    o.start(); o.stop(c.currentTime+d);
+  }catch(e){}
+}
+function playWin()  { [440,554,659,880].forEach((f,i)=>setTimeout(()=>beep(f,'sine',.15,.18),i*70)); }
+function playLose() { [200,160,120].forEach((f,i)=>setTimeout(()=>beep(f,'sawtooth',.2,.15),i*90)); }
+document.body.addEventListener('pointerdown',()=>{ try{getAC().resume()}catch(e){} },{once:true});
+
+function genTarget() {
+  const pool = level < 3 ? [1,2,3,5,7,7] : [2,3,5,7,7,7];
+  const facs = Array.from({length:N}, ()=> pool[Math.floor(Math.random()*pool.length)]);
+  target = facs.reduce((a,b)=>a*b,1);
+  return target;
+}
+
+function product() { return selected.reduce((a,s)=>a*optVal(s),1); }
+
+function buildRows() {
+  for(let c=0;c<N;c++){
+    const row = document.getElementById('fr'+c);
+    row.innerHTML = '';
+    OPTS.forEach((label,i)=>{
+      if(i>0){
+        const dash=document.createElement('span');
+        dash.className='freq-dash'; dash.textContent='−'; row.appendChild(dash);
+      }
+      const btn=document.createElement('span');
+      btn.className='freq-btn'+(selected[c]===i?' sel':'');
+      btn.id=`fb${c}_${i}`;
+      btn.textContent=label;
+      btn.addEventListener('click',e=>{
+        e.stopPropagation();
+        getAC().resume();
+        pickOpt(c,i);
+      });
+      row.appendChild(btn);
+    });
+    document.getElementById('col'+c).onclick = ()=>{ getAC().resume(); setActive(c); };
+  }
+}
+
+function pickOpt(col,idx){
+  selected[col]=idx;
+  setActive(col);
+  refreshRow(col);
+  beep(260+optVal(idx)*30,'sine',0.07,0.09);
+  updateCurrent();
+}
+
+function refreshRow(col){
+  OPTS.forEach((_,i)=>{
+    const btn=document.getElementById(`fb${col}_${i}`);
+    if(btn) btn.className='freq-btn'+(selected[col]===i?' sel':'');
+  });
+}
+
+function setActive(col){
+  activeCol=col;
+  for(let c=0;c<N;c++){
+    document.getElementById('col'+c).className='sel-col'+(c===col?' active':'');
+  }
+}
+
+function updateCurrent(){
+  const p=product();
+  document.getElementById('currentEl').textContent=p;
+  if(p===target && !over){
+    over=true;
+    clearInterval(timerInt);
+    setTimeout(()=>{ playWin(); document.getElementById('olWin').classList.add('show'); },150);
+  }
+}
+
+const mc  = document.getElementById('mainCanvas');
+const mct = mc.getContext('2d');
+
+function sizeMain(){
+  mc.width  = mc.offsetWidth;
+  mc.height = mc.offsetHeight;
+}
+
+function drawMain(){
+  const W=mc.width, H=mc.height, cy=H/2;
+  mct.clearRect(0,0,W,H);
+
+  mct.fillStyle='#060e1c'; mct.fillRect(0,0,W,H);
+
+  mct.strokeStyle='rgba(0,200,230,0.065)'; mct.lineWidth=1;
+  const gx=W/10, gy=H/6;
+  for(let x=gx;x<W;x+=gx){ mct.beginPath(); mct.moveTo(x,0); mct.lineTo(x,H); mct.stroke(); }
+  for(let y=gy;y<H;y+=gy){ mct.beginPath(); mct.moveTo(0,y); mct.lineTo(W,y); mct.stroke(); }
+
+  const spd = 0.018;
+
+  const tFreq = Math.log2(Math.max(2, target)) * 0.9 + 0.5;
+  const tAmp  = cy * 0.82;
+  mct.save();
+  mct.strokeStyle = 'rgba(255,255,255,0.88)';
+  mct.lineWidth   = 2.2;
+  mct.shadowBlur  = 6; mct.shadowColor = 'rgba(255,255,255,0.35)';
+  mct.beginPath();
+  for(let x=0;x<=W;x++){
+    const y = cy - tAmp * Math.sin((x/W)*Math.PI*2*tFreq - tick*spd);
+    x===0 ? mct.moveTo(x,y) : mct.lineTo(x,y);
+  }
+  mct.stroke();
+  mct.restore();
+
+  const cur   = product();
+  const cFreq = Math.log2(Math.max(2, cur))  * 0.9 + 0.5;
+  const cAmp  = cy * 0.76;
+  mct.save();
+  mct.strokeStyle = '#00e5ff';
+  mct.lineWidth   = 2.2;
+  mct.shadowBlur  = 14; mct.shadowColor = 'rgba(0,229,255,0.55)';
+  mct.beginPath();
+  for(let x=0;x<=W;x++){
+    const y = cy - cAmp * Math.sin((x/W)*Math.PI*2*cFreq - tick*spd*1.05);
+    x===0 ? mct.moveTo(x,y) : mct.lineTo(x,y);
+  }
+  mct.stroke();
+  mct.restore();
+
+  mct.fillStyle='rgba(0,229,255,0.18)';
+  mct.font='9px monospace';
+  mct.fillText('SIGNAL DISPLAY',12,16);
+}
+
+const minis = [0,1,2,3].map(i=>document.getElementById('mc'+i));
+const mCtxs = minis.map(c=>{ c.width=160; c.height=68; return c.getContext('2d'); });
+
+function drawMinis(){
+  for(let c=0;c<N;c++){
+    const ctx=mCtxs[c], cvs=minis[c];
+    const W=cvs.width, H=cvs.height, cy=H/2;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#050c16'; ctx.fillRect(0,0,W,H);
+
+    ctx.strokeStyle='rgba(0,180,220,0.07)'; ctx.lineWidth=1;
+    for(let x=W/6;x<W;x+=W/6){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(W,cy); ctx.stroke();
+
+    const val  = optVal(selected[c]);
+    const freq = val * 1.6;
+    const amp  = cy * 0.76;
+    const isAct = c===activeCol;
+
+    ctx.save();
+    ctx.strokeStyle = isAct ? '#00e5ff' : 'rgba(255,255,255,0.52)';
+    ctx.lineWidth   = isAct ? 1.8 : 1.4;
+    if(isAct){ ctx.shadowBlur=8; ctx.shadowColor='rgba(0,229,255,0.6)'; }
+    ctx.beginPath();
+    for(let x=0;x<=W;x++){
+      const y = cy - amp*Math.sin((x/W)*Math.PI*2*freq - tick*0.025);
+      x===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawConnectors(){
+  const svg = document.getElementById('connSvg');
+  svg.innerHTML='';
+  const TW = 820;
+  const H  = 70;
+
+  const colW = TW / N;
+  const colCenters = [0,1,2,3].map(c => colW*c + colW/2);
+
+  const srcFrac = [-0.38,-0.13,0.13,0.38];
+  const srcXs   = srcFrac.map(f => TW/2 + f*TW*0.36);
+
+  srcXs.forEach((sx,i)=>{
+    const dx = colCenters[i];
+    const midY = H * 0.52;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M${sx},0 L${sx},${H*0.28} L${dx},${midY} L${dx},${H-2}`);
+    path.setAttribute('stroke','rgba(255,255,255,0.13)');
+    path.setAttribute('stroke-width','1');
+    path.setAttribute('fill','none');
+    svg.appendChild(path);
+
+    const tri = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    tri.setAttribute('points',`${dx-5},${H-14} ${dx+5},${H-14} ${dx},${H-2}`);
+    tri.setAttribute('fill','rgba(255,255,255,0.13)');
+    svg.appendChild(tri);
+  });
+}
+
+function startTimer(){
+  clearInterval(timerInt);
+  timerInt = setInterval(()=>{
+    if(over) return;
+    timeLeft--;
+    const el=document.getElementById('timerVal');
+    el.textContent=timeLeft;
+    el.className = timeLeft<=8 ? 'warn' : '';
+    if(timeLeft<=0){
+      clearInterval(timerInt);
+      over=true;
+      playLose();
+      document.getElementById('olLose').classList.add('show');
+    }
+  },1000);
+}
+
+function loop(){
+  tick++;
+  sizeMain();
+  drawMain();
+  drawMinis();
+  requestAnimationFrame(loop);
+}
+
+function init(){
+  document.getElementById('olWin').classList.remove('show');
+  document.getElementById('olLose').classList.remove('show');
+  selected=[0,0,0,0]; activeCol=0; over=false;
+  timeLeft = Math.max(18, 32 - (level-1)*2);
+
+  genTarget();
+  document.getElementById('targetEl').textContent = target;
+  document.getElementById('currentEl').textContent = 1;
+  document.getElementById('timerVal').textContent  = timeLeft;
+  document.getElementById('timerVal').className = '';
+
+  buildRows(); setActive(0); drawConnectors(); startTimer();
+}
+
+document.getElementById('btnNext').addEventListener('click',()=>{ getAC().resume(); level++; init(); });
+document.getElementById('btnRetry').addEventListener('click',()=>{ getAC().resume(); init(); });
+
+document.addEventListener('keydown',e=>{
+  getAC().resume();
+  if(over) return;
+  if(e.key==='ArrowLeft')  { setActive((activeCol-1+N)%N); }
+  if(e.key==='ArrowRight') { setActive((activeCol+1)%N); }
+  if(e.key==='ArrowUp')    { pickOpt(activeCol,(selected[activeCol]-1+OPTS.length)%OPTS.length); }
+  if(e.key==='ArrowDown')  { pickOpt(activeCol,(selected[activeCol]+1)%OPTS.length); }
+  if(e.key==='0') pickOpt(activeCol,0);
+  if(e.key==='2') pickOpt(activeCol,1);
+  if(e.key==='3') pickOpt(activeCol,2);
+  if(e.key==='5') pickOpt(activeCol,3);
+  if(e.key==='7') pickOpt(activeCol,4);
+});
+
+window.addEventListener('resize', drawConnectors);
+requestAnimationFrame(loop);
+init();
+</script>
+</body>
+</html>
